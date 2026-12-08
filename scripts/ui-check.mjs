@@ -107,6 +107,16 @@ report.premiere = await evaluate(`
 await evaluate(`[...document.querySelectorAll('.species-item')].find(d => d.textContent.includes('Beavers')).querySelector('input').click()`)
 await wait(300)
 report.compteurApresClicCase = await evaluate(`return document.querySelector('.species-counter').textContent.trim()`)
+report.casesCocheesApresClicCase = await evaluate(`return document.querySelectorAll('.species-item input:checked').length`)
+
+// Quatrieme espece refusee : la case ne doit pas rester cochee a l'ecran.
+await evaluate(`[...document.querySelectorAll('.species-item')].find(d => d.textContent.includes('Beavers')).querySelector('input').click()`)
+await wait(300)
+await evaluate(`[...document.querySelectorAll('.species-item')].find(d => d.textContent.includes('Foxes')).querySelector('input').click()`)
+await wait(300)
+report.compteurQuatriemeEspece = await evaluate(`return document.querySelector('.species-counter').textContent.trim()`)
+report.caseQuatriemeCochee = await evaluate(`return [...document.querySelectorAll('.species-item')].find(d => d.textContent.includes('Foxes')).querySelector('input').checked`)
+report.casesCocheesQuatriemeEspece = await evaluate(`return document.querySelectorAll('.species-item input:checked').length`)
 
 console.warn(JSON.stringify(report, null, 1))
 console.warn(consoleErrors.length ? consoleErrors.join('\n') : 'aucune erreur console')

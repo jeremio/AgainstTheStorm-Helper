@@ -30,7 +30,7 @@
           :class="{ selected: config.selectedSpecies.includes(key) }"
           @click="toggleSpecies(key)"
         >
-          <input type="checkbox" :checked="config.selectedSpecies.includes(key)" @change.stop="toggleSpecies(key)">
+          <input type="checkbox" :checked="config.selectedSpecies.includes(key)" @click.stop.prevent="toggleSpecies(key)">
           <span>{{ speciesIcons[key] }} {{ species.name }}</span>
         </div>
       </div>
