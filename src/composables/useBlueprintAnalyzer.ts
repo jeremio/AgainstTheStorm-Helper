@@ -1,12 +1,29 @@
+import type { DeepReadonly } from 'vue'
+import type {
+  BlueprintAnalysis,
+  BlueprintResult,
+  Building,
+  CalculationOutcome,
+  GameData,
+  RainwaterType,
+  SettlementConfig,
+} from '../types/game.ts'
+
+type ReadonlyBuilding = DeepReadonly<Building>
+type ReadonlyBiome = DeepReadonly<GameData['biomes'][string]>
+
 // Hissees au niveau module : sans cela elles sont recompilees a chaque appel
 // (regle e18e/prefer-static-regex). Aucune n'a le drapeau g, donc pas d'etat partage.
 const STAR_SUFFIX_RE = /(\d)star$/
 const KEY_WITH_STAR_RE = /^(.+?)_(\d)star$/
 export const SPECIAL_BUILDING_RE = /Holy|Hallowed|Flawless/
 
-export function useBlueprintAnalyzer(gameData) {
-  const getInheritBonus = (buildingName) => {
-    const bonuses = {
+/**
+ * Accepte la ref en lecture seule de useGameData, ou tout objet { value } de meme forme.
+ */
+export function useBlueprintAnalyzer(gameData: { readonly value: DeepReadonly<GameData> }) {
+  const getInheritBonus = (buildingName: string): number => {
+    const bonuses: Record<string, number> = {
       'Academy': 20,
       'Bath House': 20,
       'Clan Hall': 30,
@@ -24,21 +41,17 @@ export function useBlueprintAnalyzer(gameData) {
     return bonuses[buildingName] || 0
   }
 
-  const analyzeResourceAvailability = (building, biome) => {
+  const analyzeResourceAvailability = (building: ReadonlyBuilding, biome: ReadonlyBiome): number => {
     let score = 0
-    let recipeKeys = []
-    if (Array.isArray(building?.recipes))
-      recipeKeys = building.recipes
-    else if (building?.recipes && typeof building.recipes === 'object')
-      recipeKeys = Object.keys(building.recipes)
+    const recipeKeys = building.recipes
 
     if (recipeKeys.length === 0)
       return score
 
-    const abundant = Array.isArray(biome?.abundant_resources) ? biome.abundant_resources : []
-    const common = Array.isArray(biome?.common_resources) ? biome.common_resources : []
-    const rare = Array.isArray(biome?.rare_resources) ? biome.rare_resources : []
-    const nodes = Array.isArray(biome?.nodes) ? biome.nodes : []
+    const abundant = biome.abundant_resources
+    const common = biome.common_resources
+    const rare = biome.rare_resources
+    const nodes = biome.nodes
 
     recipeKeys.forEach((recipeKey) => {
       const recipe = gameData.value.recipes?.[recipeKey]
@@ -50,7 +63,7 @@ export function useBlueprintAnalyzer(gameData) {
 
       if (building.category === 'production' && recipe?.ingredients) {
         recipe.ingredients.forEach((ingredient) => {
-          const options = Array.isArray(ingredient.options) ? ingredient.options : []
+          const options = ingredient.options
           if (options.length === 0)
             return
 
@@ -66,10 +79,10 @@ export function useBlueprintAnalyzer(gameData) {
     return score
   }
 
-  const analyzeNeedsFulfillment = (building, selectedSpecies) => {
+  const analyzeNeedsFulfillment = (building: ReadonlyBuilding, selectedSpecies: readonly string[]): number => {
     let score = 0
-    const recipes = Array.isArray(building?.recipes) ? building.recipes : []
-    const needsFulfillment = {
+    const recipes = building.recipes
+    const needsFulfillment: Record<string, string[]> = {
       porridge: ['porridge'],
       biscuits: ['biscuits'],
       pie: ['pie'],
@@ -103,9 +116,9 @@ export function useBlueprintAnalyzer(gameData) {
     return score
   }
 
-  const analyzeServiceFulfillment = (building, selectedSpecies) => {
+  const analyzeServiceFulfillment = (building: ReadonlyBuilding, selectedSpecies: readonly string[]): number => {
     let score = 0
-    const serviceTypes = Array.isArray(building?.service_type) ? building.service_type : []
+    const serviceTypes = building.service_type
 
     selectedSpecies.forEach((speciesKey) => {
       const species = gameData.value.species[speciesKey]
@@ -117,10 +130,10 @@ export function useBlueprintAnalyzer(gameData) {
     return score
   }
 
-  const analyzeProductionValue = (building) => {
+  const analyzeProductionValue = (building: ReadonlyBuilding): number => {
     let score = 0
-    const recipes = Array.isArray(building?.recipes) ? building.recipes : []
-    const valueMap = {
+    const recipes = building.recipes
+    const valueMap: Record<string, number> = {
       planks: 50,
       bricks: 30,
       fabric: 30,
@@ -151,7 +164,7 @@ export function useBlueprintAnalyzer(gameData) {
     return score
   }
 
-  const analyzeBuildingNeedsFulfilledByExisting = (newBuilding, currentBuildings) => {
+  const analyzeBuildingNeedsFulfilledByExisting = (newBuilding: ReadonlyBuilding, currentBuildings: readonly string[]): number => {
     let score = 0
     if (!newBuilding.recipes?.length)
       return 0
@@ -177,12 +190,14 @@ export function useBlueprintAnalyzer(gameData) {
     return score
   }
 
-  const analyzeExistingNeedsFulfilledByBuilding = (newBuilding, currentBuildings) => {
+  const analyzeExistingNeedsFulfilledByBuilding = (newBuilding: ReadonlyBuilding, currentBuildings: readonly string[]): number => {
     let score = 0
     if (!newBuilding.recipes?.length)
       return 0
 
-    const newOutputs = newBuilding.recipes.map(rKey => gameData.value.recipes?.[rKey]?.output?.item).filter(Boolean)
+    const newOutputs = newBuilding.recipes
+      .map(rKey => gameData.value.recipes?.[rKey]?.output?.item)
+      .filter((item): item is string => Boolean(item))
 
     currentBuildings.forEach((buildingKey) => {
       const existing = gameData.value.buildings[buildingKey]
@@ -201,9 +216,10 @@ export function useBlueprintAnalyzer(gameData) {
               if (otherKey === buildingKey)
                 return false
               const otherBuilding = gameData.value.buildings[otherKey]
-              return otherBuilding?.recipes?.some(otherRecipeKey =>
-                options.includes(gameData.value.recipes?.[otherRecipeKey]?.output?.item),
-              )
+              return otherBuilding?.recipes?.some((otherRecipeKey) => {
+                const item = gameData.value.recipes?.[otherRecipeKey]?.output?.item
+                return item !== undefined && options.includes(item)
+              })
             })
             score += isCurrentlyBlocked ? 8 : 5
           }
@@ -213,9 +229,11 @@ export function useBlueprintAnalyzer(gameData) {
     return score
   }
 
-  const analyzeRecipeBonus = (building, currentBuildings) => {
+  const analyzeRecipeBonus = (building: ReadonlyBuilding, currentBuildings: readonly string[]): number => {
     let score = 0
-    const outputs = (building.recipes || []).map(rKey => gameData.value.recipes[rKey]?.output?.item).filter(Boolean)
+    const outputs = (building.recipes || [])
+      .map(rKey => gameData.value.recipes[rKey]?.output?.item)
+      .filter((item): item is string => Boolean(item))
 
     outputs.forEach((outputItem) => {
       let maxStar = -1
@@ -228,17 +246,17 @@ export function useBlueprintAnalyzer(gameData) {
           const recipe = gameData.value.recipes[rKey]
           if (recipe?.output?.item === outputItem) {
             const starMatch = rKey.match(STAR_SUFFIX_RE)
-            const stars = starMatch ? Number.parseInt(starMatch[1], 10) : 1
+            const stars = starMatch?.[1] ? Number.parseInt(starMatch[1], 10) : 1
             maxStar = Math.max(maxStar, stars)
           }
         })
       })
 
-      const buildingStar = building.recipes.reduce((star, rKey) => {
+      const buildingStar = building.recipes.reduce((star: number, rKey) => {
         const recipe = gameData.value.recipes[rKey]
         if (recipe?.output?.item === outputItem) {
           const starMatch = rKey.match(STAR_SUFFIX_RE)
-          return Math.max(star, starMatch ? Number.parseInt(starMatch[1], 10) : 1)
+          return Math.max(star, starMatch?.[1] ? Number.parseInt(starMatch[1], 10) : 1)
         }
         return star
       }, 0)
@@ -252,19 +270,20 @@ export function useBlueprintAnalyzer(gameData) {
     return score
   }
 
-  const analyzeRainwaterMatch = (building, availableRainwater) => {
-    if (!building?.rain_engine)
+  const analyzeRainwaterMatch = (building: ReadonlyBuilding, availableRainwater: readonly RainwaterType[]): number => {
+    if (!building.rain_engine)
       return 0
     return availableRainwater.includes(building.rain_engine) ? 10 : 0
   }
 
-  const analyzeFertileSoilBonus = (biome) => {
+  const analyzeFertileSoilBonus = (biome: ReadonlyBiome): number => {
     const soilLevel = biome.fertile_soil?.[0] || 'common'
-    const soilMultiplier = { abundant: 1.5, common: 1.0, rare: 0.5 }[soilLevel] || 1.0
+    const soilMultipliers: Record<string, number> = { abundant: 1.5, common: 1.0, rare: 0.5 }
+    const soilMultiplier = soilMultipliers[soilLevel] || 1.0
     return 40 * soilMultiplier
   }
 
-  const isFarmWhileFarmingBuildingExists = (currentBuildings) => {
+  const isFarmWhileFarmingBuildingExists = (currentBuildings: readonly string[]): number => {
     let score = 0
     currentBuildings.forEach((bKey) => {
       const cb = gameData.value.buildings[bKey]
@@ -274,15 +293,16 @@ export function useBlueprintAnalyzer(gameData) {
     return score
   }
 
-  const analyzeFertileSoilUsefulness = (building, currentBuildings) => {
+  const analyzeFertileSoilUsefulness = (building: ReadonlyBuilding, currentBuildings: readonly string[]): number => {
     let score = 0
     building.recipes.forEach((rKey) => {
       const match = rKey.match(KEY_WITH_STAR_RE)
-      if (!match)
+      const product = match?.[1]
+      const starDigit = match?.[2]
+      if (!product || !starDigit)
         return
 
-      const product = match[1]
-      const stars = Number.parseInt(match[2], 10)
+      const stars = Number.parseInt(starDigit, 10)
       let isUseful = false
       currentBuildings.forEach((bKey) => {
         const cb = gameData.value.buildings[bKey]
@@ -303,11 +323,17 @@ export function useBlueprintAnalyzer(gameData) {
     return score
   }
 
-  const analyzeBlueprint = (buildingKey, biomeKey, selectedSpecies, currentBuildings, availableRainwater) => {
+  const analyzeBlueprint = (
+    buildingKey: string,
+    biomeKey: string,
+    selectedSpecies: readonly string[],
+    currentBuildings: readonly string[],
+    availableRainwater: readonly RainwaterType[],
+  ): BlueprintAnalysis => {
     const building = gameData.value.buildings[buildingKey]
     const biome = gameData.value.biomes[biomeKey]
 
-    const analysis = {
+    const analysis: BlueprintAnalysis = {
       score: 0,
       reasoning: [],
       details: {
@@ -472,7 +498,7 @@ export function useBlueprintAnalyzer(gameData) {
     return analysis
   }
 
-  const calculateOptimalBlueprint = (config) => {
+  const calculateOptimalBlueprint = (config: DeepReadonly<SettlementConfig>): CalculationOutcome => {
     let blueprintOptions = config.blueprintOptions.filter(Boolean)
 
     if (blueprintOptions.length === 0) {
@@ -484,7 +510,7 @@ export function useBlueprintAnalyzer(gameData) {
     if (!config.biome || config.selectedSpecies.length !== 3)
       return { error: 'Please select a biome and exactly 3 species.' }
 
-    const results = blueprintOptions.map((blueprint) => {
+    const results = blueprintOptions.map((blueprint): BlueprintResult => {
       const analysis = analyzeBlueprint(blueprint, config.biome, config.selectedSpecies, config.currentBuildings, config.availableRainwater)
       return {
         building: blueprint,

@@ -36,12 +36,14 @@
 </template>
 
 <script setup vapor lang="ts">
+import type { DeepReadonly } from 'vue'
+import type { BlueprintResult, GameData } from '../types/game.ts'
 import { computed } from 'vue'
 
 const props = defineProps<{
-  results?: Array<any>
+  results?: BlueprintResult[]
   error?: string
-  gameData: Record<string, any>
+  gameData: DeepReadonly<GameData>
 }>()
 
 const maxScore = computed(() => {
@@ -50,7 +52,7 @@ const maxScore = computed(() => {
   return Math.max(...props.results.map(r => r.score))
 })
 
-function getScoreClass(score, max) {
+function getScoreClass(score: number, max: number): 'best' | 'good' | 'poor' {
   if (max === 0)
     return 'poor'
   const ratio = score / max

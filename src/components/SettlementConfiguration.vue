@@ -96,19 +96,25 @@
 </template>
 
 <script setup vapor lang="ts">
+import type { DeepReadonly } from 'vue'
+import type { Building, GameData, SettlementConfig } from '../types/game.ts'
 import { computed, reactive, ref, watch } from 'vue'
 import { SPECIAL_BUILDING_RE } from '../composables/useBlueprintAnalyzer.ts'
 
+type BuildingMap = Record<string, DeepReadonly<Building>>
+
 const props = defineProps<{
-  gameData: Record<string, any>
+  gameData: DeepReadonly<GameData>
   dataLoaded: boolean
 }>()
 
-defineEmits(['calculate'])
+defineEmits<{
+  calculate: [config: SettlementConfig]
+}>()
 
 const buildingFilter = ref('')
 
-const config = reactive({
+const config = reactive<SettlementConfig>({
   biome: '',
   selectedSpecies: [],
   currentBuildings: [],
@@ -116,7 +122,7 @@ const config = reactive({
   blueprintOptions: ['', '', '', ''],
 })
 
-const speciesIcons = {
+const speciesIcons: Record<string, string> = {
   humans: '🧑',
   beavers: '🦫',
   lizards: '🦎',
@@ -126,7 +132,7 @@ const speciesIcons = {
   bats: '🦇',
 }
 
-function toggleSpecies(speciesKey) {
+function toggleSpecies(speciesKey: string) {
   const index = config.selectedSpecies.indexOf(speciesKey)
   if (index > -1) {
     config.selectedSpecies.splice(index, 1)
@@ -136,13 +142,20 @@ function toggleSpecies(speciesKey) {
   }
 }
 
-const filteredBuildings = computed(() => {
+// Champ absent des donnees (le bon nom est exclusivity) : lu tel quel pour ne rien
+// changer au comportement, corrige dans le commit suivant.
+function speciesExclusivity(building: DeepReadonly<Building>): string | undefined {
+  return (building as { species_exclusivity?: string }).species_exclusivity
+}
+
+const filteredBuildings = computed((): BuildingMap => {
   const filterText = buildingFilter.value.toLowerCase()
   return Object.fromEntries(
     Object.entries(props.gameData.buildings || {})
       .filter(([_key, building]) => {
         // Exclusivity check
-        if (building.species_exclusivity && !config.selectedSpecies.includes(building.species_exclusivity)) {
+        const exclusivity = speciesExclusivity(building)
+        if (exclusivity && !config.selectedSpecies.includes(exclusivity)) {
           return false
         }
         // Filter text check
@@ -157,12 +170,13 @@ watch(() => config.selectedSpecies, (newSpecies, oldSpecies) => {
   if (removedSpecies.length > 0) {
     config.currentBuildings = config.currentBuildings.filter((buildingKey) => {
       const building = props.gameData.buildings[buildingKey]
-      return !building || !building.species_exclusivity || newSpecies.includes(building.species_exclusivity)
+      const exclusivity = building && speciesExclusivity(building)
+      return !building || !exclusivity || newSpecies.includes(exclusivity)
     })
   }
 }, { deep: true })
 
-function availableBlueprintOptionsFor(index) {
+function availableBlueprintOptionsFor(index: number): BuildingMap {
   // Exclude buildings selected in OTHER dropdowns
   const otherSelectedBlueprints = config.blueprintOptions.filter((bp, i) => i !== index && bp)
 
@@ -181,8 +195,8 @@ function availableBlueprintOptionsFor(index) {
   )
 }
 
-const isReadyToCalculate = computed(() => {
-  return props.dataLoaded && config.biome && config.selectedSpecies.length === 3
+const isReadyToCalculate = computed((): boolean => {
+  return props.dataLoaded && config.biome !== '' && config.selectedSpecies.length === 3
 })
 
 const biomeOptions = computed(() => {
@@ -193,7 +207,7 @@ const biomeOptions = computed(() => {
 
   // 2. Ajout des biomes dynamiques (si disponibles)
   if (props.gameData && props.gameData.biomes) {
-    Object.entries(props.gameData.biomes).forEach(([key, val]: any) => {
+    Object.entries(props.gameData.biomes).forEach(([key, val]) => {
       options.push({
         value: key,
         text: val.name,

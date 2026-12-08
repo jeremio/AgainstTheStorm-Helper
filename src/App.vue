@@ -31,6 +31,7 @@
 </template>
 
 <script setup vapor lang="ts">
+import type { BlueprintResult, SettlementConfig } from './types/game.ts'
 import { computed, onMounted, ref } from 'vue'
 import RecommendationsDisplay from './components/RecommendationsDisplay.vue'
 import SettlementConfiguration from './components/SettlementConfiguration.vue'
@@ -40,8 +41,8 @@ import { useGameData } from './composables/useGameData.ts'
 const { gameData, dataLoadStatus, error: dataLoadError, loadGameData } = useGameData()
 const { calculateOptimalBlueprint } = useBlueprintAnalyzer(gameData)
 
-const results = ref(null)
-const calculationError = ref(null)
+const results = ref<BlueprintResult[]>()
+const calculationError = ref<string>()
 
 const allDataLoaded = computed(() => {
   return Object.values(dataLoadStatus.value).every(Boolean)
@@ -49,10 +50,10 @@ const allDataLoaded = computed(() => {
 
 onMounted(loadGameData)
 
-function handleCalculation(config) {
+function handleCalculation(config: SettlementConfig) {
   console.log('Calculating with config:', config)
-  calculationError.value = null
-  results.value = null
+  calculationError.value = undefined
+  results.value = undefined
 
   const { results: analysisResults, error } = calculateOptimalBlueprint(config)
 

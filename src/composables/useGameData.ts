@@ -1,7 +1,8 @@
+import type { GameData, GameDataKey } from '../types/game.ts'
 import { readonly, ref } from 'vue'
 
 export function useGameData() {
-  const gameData = ref({
+  const gameData = ref<GameData>({
     biomes: {},
     species: {},
     buildings: {},
@@ -9,7 +10,7 @@ export function useGameData() {
     resources: {},
   })
 
-  const dataLoadStatus = ref({
+  const dataLoadStatus = ref<Record<GameDataKey, boolean>>({
     biomes: false,
     species: false,
     buildings: false,
@@ -17,9 +18,9 @@ export function useGameData() {
     resources: false,
   })
 
-  const error = ref(null)
+  const error = ref<string | null>(null)
 
-  async function loadJSON(filename) {
+  async function loadJSON(filename: string): Promise<unknown> {
     // All data is in the public folder.
     // Use a relative path so it works on GitHub Pages (which is in a subfolder).
     const response = await fetch(`js/data/${filename}`)
@@ -32,7 +33,7 @@ export function useGameData() {
   async function loadGameData() {
     error.value = null
     try {
-      const files = {
+      const files: Record<GameDataKey, string> = {
         biomes: 'biomes.json',
         species: 'species.json',
         buildings: 'buildings.json',
@@ -41,7 +42,7 @@ export function useGameData() {
       }
 
       const results = await Promise.allSettled(
-        Object.entries(files).map(([key, filename]) =>
+        (Object.entries(files) as [GameDataKey, string][]).map(([key, filename]) =>
           loadJSON(filename).then(data => ({ key, data })),
         ),
       )
@@ -49,19 +50,20 @@ export function useGameData() {
       results.forEach((result) => {
         if (result.status === 'fulfilled') {
           const { key, data } = result.value
-          gameData.value[key] = data
+          // Forme garantie par les fichiers du depot (voir types/game.ts), non verifiee a l'execution.
+          gameData.value[key] = data as never
           dataLoadStatus.value[key] = true
           console.log(`✅ ${files[key]} loaded`)
         }
         else {
           console.error(`❌ Loading failed`, result.reason)
-          error.value = result.reason.message
+          error.value = result.reason instanceof Error ? result.reason.message : String(result.reason)
         }
       })
     }
     catch (err) {
       console.error('Error loading game data:', err)
-      error.value = err.message
+      error.value = err instanceof Error ? err.message : String(err)
     }
   }
 
