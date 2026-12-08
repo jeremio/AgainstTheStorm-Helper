@@ -142,10 +142,9 @@ function toggleSpecies(speciesKey: string) {
   }
 }
 
-// Champ absent des donnees (le bon nom est exclusivity) : lu tel quel pour ne rien
-// changer au comportement, corrige dans le commit suivant.
-function speciesExclusivity(building: DeepReadonly<Building>): string | undefined {
-  return (building as { species_exclusivity?: string }).species_exclusivity
+// Batiment reserve a une espece absente de la selection
+function isExcluded(building: DeepReadonly<Building>, species: readonly string[]): boolean {
+  return building.exclusivity !== '' && !species.includes(building.exclusivity)
 }
 
 const filteredBuildings = computed((): BuildingMap => {
@@ -154,8 +153,7 @@ const filteredBuildings = computed((): BuildingMap => {
     Object.entries(props.gameData.buildings || {})
       .filter(([_key, building]) => {
         // Exclusivity check
-        const exclusivity = speciesExclusivity(building)
-        if (exclusivity && !config.selectedSpecies.includes(exclusivity)) {
+        if (isExcluded(building, config.selectedSpecies)) {
           return false
         }
         // Filter text check
@@ -164,17 +162,18 @@ const filteredBuildings = computed((): BuildingMap => {
   )
 })
 
-// Watch for species changes to uncheck exclusive buildings
-watch(() => config.selectedSpecies, (newSpecies, oldSpecies) => {
+// Watch for species changes to uncheck exclusive buildings.
+// Copie du tableau : modifie sur place (push / splice), l'ancienne et la nouvelle
+// valeur seraient sinon le meme objet et aucune espece ne paraitrait retiree.
+watch(() => [...config.selectedSpecies], (newSpecies, oldSpecies) => {
   const removedSpecies = oldSpecies.filter(s => !newSpecies.includes(s))
   if (removedSpecies.length > 0) {
     config.currentBuildings = config.currentBuildings.filter((buildingKey) => {
       const building = props.gameData.buildings[buildingKey]
-      const exclusivity = building && speciesExclusivity(building)
-      return !building || !exclusivity || newSpecies.includes(exclusivity)
+      return !building || !isExcluded(building, newSpecies)
     })
   }
-}, { deep: true })
+})
 
 function availableBlueprintOptionsFor(index: number): BuildingMap {
   // Exclude buildings selected in OTHER dropdowns
