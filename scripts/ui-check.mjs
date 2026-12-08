@@ -102,6 +102,12 @@ report.premiere = await evaluate(`
     r.querySelectorAll('li').length + ' raisons',
   ].join(' | ')`)
 
+// Clic direct sur la case a cocher d'une espece (et non sur son bloc) : une seule
+// bascule attendue, 3/3 -> 2/3. Sensible au mode d'ecoute des evenements de Vapor.
+await evaluate(`[...document.querySelectorAll('.species-item')].find(d => d.textContent.includes('Beavers')).querySelector('input').click()`)
+await wait(300)
+report.compteurApresClicCase = await evaluate(`return document.querySelector('.species-counter').textContent.trim()`)
+
 console.warn(JSON.stringify(report, null, 1))
 console.warn(consoleErrors.length ? consoleErrors.join('\n') : 'aucune erreur console')
 ws.close()
