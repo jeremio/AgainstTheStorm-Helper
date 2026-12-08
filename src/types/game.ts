@@ -84,6 +84,8 @@ export interface AnalysisDetails {
   rainwaterBonus: number
   inheritBonus: number
   fertileSoilBonus: number
+  /** Malus quand d'autres fermes occupent deja le sol fertile. */
+  existingFarmPenalty?: number
   fertileUsefulnessScore: number
   isFarmUseless: number
   exclusivityCheck?: number

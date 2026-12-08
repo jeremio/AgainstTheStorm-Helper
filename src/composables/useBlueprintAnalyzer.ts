@@ -384,8 +384,9 @@ export function useBlueprintAnalyzer(gameData: { readonly value: DeepReadonly<Ga
     // 1.3) Do you have a farm while choosing another farm?
     if (building.category === 'farming') {
       const farmExistsPoints = isFarmWhileFarmingBuildingExists(currentBuildings)
-      analysis.details.fertileSoilBonus = farmExistsPoints
-      analysis.reasoning.push(`<li>+${farmExistsPoints}: fertile soil can already be used by other buildings`)
+      analysis.details.existingFarmPenalty = farmExistsPoints
+      if (farmExistsPoints !== 0)
+        analysis.reasoning.push(`<li>${farmExistsPoints}: fertile soil can already be used by other buildings`)
       analysis.score += farmExistsPoints
     }
 
@@ -480,6 +481,8 @@ export function useBlueprintAnalyzer(gameData: { readonly value: DeepReadonly<Ga
     analysis.details.recipeBonus = recipeScore
     if (recipeScore > 0)
       analysis.reasoning.push(`<li>+${recipeScore}: Building contributes useful production`)
+    else if (recipeScore < 0)
+      analysis.reasoning.push(`<li>${recipeScore}: Existing buildings already make these goods at the same or a better quality`)
 
     // 9) Rainwater bonus
     const rainwaterScore = analyzeRainwaterMatch(building, availableRainwater)
@@ -492,6 +495,7 @@ export function useBlueprintAnalyzer(gameData: { readonly value: DeepReadonly<Ga
     const inheritBonus = getInheritBonus(building.name)
     if (inheritBonus > 0) {
       analysis.score += inheritBonus
+      analysis.details.inheritBonus = inheritBonus
       analysis.reasoning.push(`<li>+${inheritBonus}: Inherit bonus`)
     }
 
